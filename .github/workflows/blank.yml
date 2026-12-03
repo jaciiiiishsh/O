@@ -1,36 +1,53 @@
-# This is a basic workflow to help you get started with Actions
+name: Build IPA sin firmar
 
-name: CI
-
-# Controls when the workflow will run
 on:
-  # Triggers the workflow on push or pull request events but only for the "main" branch
-  push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
-
-  # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
-# A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
-  # This workflow contains a single job called "build"
   build:
-    # The type of runner that the job will run on
-    runs-on: ubuntu-latest
-
-    # Steps represent a sequence of tasks that will be executed as part of the job
+    runs-on: macos-latest
     steps:
-      # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
       - uses: actions/checkout@v4
 
-      # Runs a single command using the runners shell
-      - name: Run a one-line script
-        run: echo Hello, world!
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
-      # Runs a set of commands using the runners shell
-      - name: Run a multi-line script
+      - name: Instalar dependencias y crear proyecto iOS
         run: |
-          echo Add other actions to build,
-          echo test, and deploy your project.
+          npm install
+          node scripts/inject-bridge.js
+          [ -d ios ] || npx cap add ios
+          npx cap sync ios
+
+      - name: Permisos (Info.plist)
+        run: |
+          PLIST="ios/App/App/Info.plist"
+          add() { /usr/libexec/PlistBuddy -c "Delete :$1" "$PLIST" 2>/dev/null || true
+                  /usr/libexec/PlistBuddy -c "Add :$1 string $2" "$PLIST"; }
+          add NSPhotoLibraryUsageDescription "Verde necesita acceder a tus fotos y videos para editarlos."
+          add NSPhotoLibraryAddUsageDescription "Verde guarda en tu galería los videos y fotos que exportas."
+          add NSMicrophoneUsageDescription "Verde puede usar el micrófono para grabar audio en tus proyectos."
+          add NSCameraUsageDescription "Verde puede usar la cámara para tomar fotos y videos."
+
+      - name: Compilar sin firmar
+        run: |
+          cd ios/App
+          if [ -d App.xcworkspace ]; then TARGET="-workspace App.xcworkspace"; else TARGET="-project App.xcodeproj"; fi
+          xcodebuild $TARGET -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Empaquetar .ipa
+        run: |
+          APP=$(find ios/App/build/Build/Products -name "App.app" -path "*iphoneos*" | head -1)
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          cd out && zip -qry Verde.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Verde-ipa-sin-firmar
+          path: out/Verde.ipa

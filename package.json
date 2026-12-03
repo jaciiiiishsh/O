@@ -1,0 +1,19 @@
+{
+  "name": "verde-editor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Verde — Editor de video y fotos",
+  "scripts": {
+    "sync": "node scripts/inject-bridge.js && npx cap sync ios",
+    "open": "npx cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "latest",
+    "@capacitor/ios": "latest",
+    "@capacitor/filesystem": "latest",
+    "@capacitor/share": "latest"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "latest"
+  }
+}
